@@ -78,6 +78,16 @@ export const db = new sqlite3.Database(dbPath, (err) => {
         FOREIGN KEY(role_id) REFERENCES roles(id),
         UNIQUE(proposal_id, role_id)
       )`);
+
+      // Plugins
+      db.run(`CREATE TABLE IF NOT EXISTS plugins (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT,
+        filename TEXT UNIQUE NOT NULL,
+        enabled BOOLEAN DEFAULT 1,
+        uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )`);
       
       // Insert default roles if empty
       db.get('SELECT count(*) as count FROM roles', (err, row: any) => {

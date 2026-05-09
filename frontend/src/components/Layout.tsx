@@ -24,6 +24,10 @@ export const Layout: React.FC = () => {
     { name: 'Proposals', path: '/proposals', icon: <FileText size={20} /> },
   ];
 
+  if (role.is_facilitator) {
+    navItems.push({ name: 'Plugins (Admin)', path: '/plugins', icon: <FileText size={20} /> }); // Using FileText as generic icon, maybe we should use Settings but FileText works. Wait, I'll import Settings if I can, but I only imported what I had. I will use FileText for now. Let me just use it.
+  }
+
   return (
     <div className="app-container">
       <aside className="sidebar">

@@ -2,11 +2,26 @@ import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
 import cors from 'cors';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
 import { db } from './db';
+import { pluginManager } from './pluginManager';
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// Setup multer for plugin uploads
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, path.join(__dirname, '../plugins/'));
+  },
+  filename: (req, file, cb) => {
+    cb(null, Date.now() + '-' + file.originalname);
+  }
+});
+const upload = multer({ storage });
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -43,12 +58,57 @@ app.put('/api/roles/:id/theme', (req, res) => {
   });
 });
 
+// --- PLUGIN API ROUTES ---
+
+app.get('/api/plugins', (req, res) => {
+  db.all('SELECT * FROM plugins', (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows);
+  });
+});
+
+app.post('/api/plugins', upload.single('plugin'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+  const { name, description } = req.body;
+  const filename = req.file.filename;
+
+  db.run('INSERT INTO plugins (name, description, filename) VALUES (?, ?, ?)', [name, description, filename], function(err) {
+    if (err) return res.status(500).json({ error: err.message });
+    pluginManager.loadPlugins(); // Reload plugins immediately
+    res.json({ success: true, id: this.lastID });
+  });
+});
+
+app.put('/api/plugins/:id/toggle', (req, res) => {
+  const { enabled } = req.body;
+  db.run('UPDATE plugins SET enabled = ? WHERE id = ?', [enabled ? 1 : 0, req.params.id], function(err) {
+    if (err) return res.status(500).json({ error: err.message });
+    pluginManager.loadPlugins();
+    res.json({ success: true });
+  });
+});
+
+app.delete('/api/plugins/:id', (req, res) => {
+  db.get('SELECT filename FROM plugins WHERE id = ?', [req.params.id], (err, row: any) => {
+    if (err || !row) return res.status(500).json({ error: 'Plugin not found' });
+    
+    fs.unlink(path.join(__dirname, '../plugins', row.filename), (unlinkErr) => {
+      // Ignore unlink errors in case file is already gone
+      db.run('DELETE FROM plugins WHERE id = ?', [req.params.id], function(err) {
+        if (err) return res.status(500).json({ error: err.message });
+        pluginManager.loadPlugins();
+        res.json({ success: true });
+      });
+    });
+  });
+});
+
 // Get messages for a role (inbox/outbox, or all if facilitator)
 app.get('/api/messages/:roleId', (req, res) => {
   const roleId = req.params.roleId;
   
   // Check if role is facilitator
-  db.get('SELECT is_facilitator FROM roles WHERE id = ?', [roleId], (err, role) => {
+  db.get('SELECT is_facilitator FROM roles WHERE id = ?', [roleId], (err, role: any) => {
     if (err) return res.status(500).json({ error: err.message });
     
     let query = '';
@@ -180,6 +240,9 @@ io.on('connection', (socket) => {
             }
           });
         }
+        
+        // Pass message to plugin manager
+        pluginManager.emit('message', row, io);
       });
     });
     stmt.finalize();
@@ -236,4 +299,6 @@ io.on('connection', (socket) => {
 const PORT = process.env.PORT || 3002;
 server.listen(PORT, () => {
   console.log(`Backend server running on port ${PORT}`);
+  // Initial plugin load
+  setTimeout(() => pluginManager.loadPlugins(), 1000); // Wait for db to connect
 });

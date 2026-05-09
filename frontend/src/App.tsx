@@ -5,6 +5,7 @@ import { Layout } from './components/Layout';
 import { Messages } from './components/Messages';
 import { Conferences } from './components/Conferences';
 import { Proposals } from './components/Proposals';
+import { Plugins } from './components/Plugins';
 
 const Login = () => {
   const { setRole, role } = useAuth();
@@ -63,6 +64,7 @@ function App() {
             <Route path="/messages" element={<Messages />} />
             <Route path="/conferences" element={<Conferences />} />
             <Route path="/proposals" element={<Proposals />} />
+            <Route path="/plugins" element={<Plugins />} />
           </Route>
         </Routes>
       </Router>
