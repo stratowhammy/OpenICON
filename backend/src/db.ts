@@ -88,6 +88,14 @@ export const db = new sqlite3.Database(dbPath, (err) => {
         enabled BOOLEAN DEFAULT 1,
         uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP
       )`);
+
+      // Plugin State (Key-Value store for plugins)
+      db.run(`CREATE TABLE IF NOT EXISTS plugin_state (
+        plugin_name TEXT NOT NULL,
+        key TEXT NOT NULL,
+        value TEXT,
+        PRIMARY KEY (plugin_name, key)
+      )`);
       
       // Insert default roles if empty
       db.get('SELECT count(*) as count FROM roles', (err, row: any) => {

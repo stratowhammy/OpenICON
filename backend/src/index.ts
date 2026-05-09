@@ -7,6 +7,7 @@ import path from 'path';
 import fs from 'fs';
 import { db } from './db';
 import { pluginManager } from './pluginManager';
+import { BackupManager } from './backupManager';
 
 const app = express();
 app.use(cors());
@@ -71,6 +72,17 @@ app.post('/api/plugins', upload.single('plugin'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   const { name, description } = req.body;
   const filename = req.file.filename;
+  const filePath = path.join(__dirname, '../plugins', filename);
+
+  // VALIDATION: Attempt to require the file in a sandbox/try-catch
+  try {
+    const pluginModule = require(filePath);
+    if (!pluginModule) throw new Error("Plugin exports nothing.");
+  } catch (err: any) {
+    // If it fails validation, delete it immediately and reject
+    fs.unlinkSync(filePath);
+    return res.status(400).json({ error: `Plugin Validation Failed: ${err.message}` });
+  }
 
   db.run('INSERT INTO plugins (name, description, filename) VALUES (?, ?, ?)', [name, description, filename], function(err) {
     if (err) return res.status(500).json({ error: err.message });
@@ -81,10 +93,24 @@ app.post('/api/plugins', upload.single('plugin'), (req, res) => {
 
 app.put('/api/plugins/:id/toggle', (req, res) => {
   const { enabled } = req.body;
-  db.run('UPDATE plugins SET enabled = ? WHERE id = ?', [enabled ? 1 : 0, req.params.id], function(err) {
-    if (err) return res.status(500).json({ error: err.message });
-    pluginManager.loadPlugins();
-    res.json({ success: true });
+  
+  db.get('SELECT name FROM plugins WHERE id = ?', [req.params.id], async (err, plugin: any) => {
+    if (err || !plugin) return res.status(404).json({ error: 'Plugin not found' });
+
+    // SNAPSHOT: Before enabling a plugin, create a physical database backup
+    if (enabled) {
+      try {
+        await BackupManager.createSnapshot(plugin.name);
+      } catch (backupErr: any) {
+        return res.status(500).json({ error: `Failed to create backup: ${backupErr.message}` });
+      }
+    }
+
+    db.run('UPDATE plugins SET enabled = ? WHERE id = ?', [enabled ? 1 : 0, req.params.id], function(err) {
+      if (err) return res.status(500).json({ error: err.message });
+      pluginManager.loadPlugins();
+      res.json({ success: true });
+    });
   });
 });
 
@@ -101,6 +127,27 @@ app.delete('/api/plugins/:id', (req, res) => {
       });
     });
   });
+});
+
+// --- BACKUP & ROLLBACK API ROUTES ---
+
+app.get('/api/backups', (req, res) => {
+  const backups = BackupManager.getBackups();
+  res.json(backups);
+});
+
+app.post('/api/backups/:filename/restore', async (req, res) => {
+  try {
+    await BackupManager.restoreSnapshot(req.params.filename);
+    res.json({ success: true, message: 'Database restored. Server is restarting.' });
+    
+    // Crash the process intentionally so Nodemon / PM2 restarts the server with the restored database
+    setTimeout(() => {
+      process.exit(1);
+    }, 500);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // Get messages for a role (inbox/outbox, or all if facilitator)
