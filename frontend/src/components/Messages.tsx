@@ -14,7 +14,8 @@ interface Message {
 }
 
 export const Messages = () => {
-  const { role } = useAuth();
+  const { user } = useAuth();
+  const role = user?.role;
   const [messages, setMessages] = useState<Message[]>([]);
   const [roles, setRoles] = useState<any[]>([]);
   const [composeTo, setComposeTo] = useState<string>('');

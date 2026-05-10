@@ -3,7 +3,8 @@ import { socket } from '../socket';
 import { useAuth } from '../AuthContext';
 
 export const Conferences = () => {
-  const { role } = useAuth();
+  const { user } = useAuth();
+  const role = user?.role;
   const [conferences, setConferences] = useState<any[]>([]);
   const [activeConfId, setActiveConfId] = useState<number | null>(null);
   const [messages, setMessages] = useState<any[]>([]);

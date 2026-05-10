@@ -3,7 +3,8 @@ import { socket } from '../socket';
 import { useAuth } from '../AuthContext';
 
 export const Proposals = () => {
-  const { role } = useAuth();
+  const { user } = useAuth();
+  const role = user?.role;
   const [proposals, setProposals] = useState<any[]>([]);
   const [isDrafting, setIsDrafting] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
